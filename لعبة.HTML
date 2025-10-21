@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>لعبة وصل الصورة بظلها — نموذج تجريبي</title>
+  <style>
+    /* --- ألوان وأسلوب عام --- */
+    :root {
+      --bg: linear-gradient(135deg, #ED9277, #F5F5DC);
+      --card: #ffffff;
+      --accent: #3b82f6;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: Inter, system-ui, Arial;
+      background: var(--bg);
+      color: #111;
+    }
+
+    .wrap {
+      max-width: 980px;
+      margin: 24px auto;
+      padding: 18px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      font-size: 20px;
+      margin: 0;
+    }
+
+    /* --- لوحة اللعب --- */
+    .board {
+      display: flex;
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    .column {
+      flex: 1;
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 6px 18px rgba(16,24,40,0.06);
+    }
+
+    .col-title {
+      font-weight: 600;
+      margin-bottom: 8px;
+      text-align: center;
+    }
+
+    .items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+
+    /* --- البطاقات --- */
+    .card {
+      width: 110px;
+      height: 110px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg,#fff,#fbfeff);
+      box-shadow: 0 4px 10px rgba(2,6,23,0.04);
+      user-select: none;
+      touch-action: none;
+    }
+
+    .draggable { cursor: grab; }
+    .draggable:active { cursor: grabbing; }
+
+    .silhouette {
+      opacity: 0.95;
+      border: 2px dashed rgba(0,0,0,0.06);
+    }
+
+    .placeholder {
+      width: 110px;
+      height: 110px;
+      border-radius: 10px;
+      border: 2px dashed rgba(0,0,0,0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .matched { outline: 4px solid rgba(59,130,246,0.14); }
+
+    /* --- الأزرار --- */
+    footer {
+      margin-top: 16px;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* --- الرسائل --- */
+    .message {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 18px;
+      background: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      box-shadow: 0 6px 20px rgba(2,6,23,0.12);
+      display: none;
+    }
+
+    /* --- استجابة الشاشة --- */
+    @media (max-width:720px){
+      .board { flex-direction: column; }
+      .card, .placeholder { width: 90px; height: 90px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <h1>وصل الصورة بظلها</h1>
+      <div>
+        <label>المستوى: <span id="levelLabel">1</span></label>
+      </div>
+    </header>
+
+    <div class="board">
+      <section class="column" id="leftCol">
+        <div class="col-title">الصور</div>
+        <div class="items" id="imagesArea"></div>
+      </section>
+
+      <section class="column" id="rightCol">
+        <div class="col-title">الظلال</div>
+        <div class="items" id="shadowsArea"></div>
+      </section>
+    </div>
+
+    <footer>
+      <button id="restartBtn">إعادة المحاولة</button>
+      <button id="nextBtn">التالي</button>
+    </footer>
+
+    <div class="message" id="message">رائع! وصلت الظل الصحيح 🎉</div>
+  </div>
+
+  <script>
+    /* =========================
+       بيانات اللعب والمستويات
+    ========================== */
+    const LEVELS = [
+      // مستوى 1
+      [
+        { id: 'apple', label: 'تفاحة', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><circle cx="60" cy="60" r="34" fill="#f43f5e"/><path d="M45 36c4-6 18-12 30-6 6 3 6 7 5 12" fill="none" stroke="#146c43" stroke-width="4" stroke-linecap="round"/></svg>` },
+        { id: 'car',   label: 'سيارة', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><rect x="18" y="46" width="84" height="26" rx="6" fill="#06b6d4"/><rect x="30" y="34" width="54" height="26" rx="6" fill="#0891b2"/><circle cx="38" cy="82" r="8" fill="#111"/><circle cx="82" cy="82" r="8" fill="#111"/></svg>` },
+        { id: 'cat',   label: 'قطة', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><ellipse cx="60" cy="70" rx="32" ry="24" fill="#f59e0b"/><circle cx="46" cy="56" r="10" fill="#f59e0b"/><circle cx="74" cy="56" r="10" fill="#f59e0b"/><path d="M42 44 L34 32 L50 40" fill="#f59e0b"/><path d="M78 44 L86 32 L70 40" fill="#f59e0b"/></svg>` }
+      ],
+      // مستوى 2
+      [
+        { id: 'ball', label: 'كرة', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><circle cx="60" cy="60" r="36" fill="#ef4444"/><path d="M24 60h72" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg>` },
+        { id: 'fish', label: 'سمكة', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><ellipse cx="60" cy="60" rx="34" ry="18" fill="#60a5fa"/><polygon points="94,60 110,48 110,72" fill="#60a5fa"/></svg>` },
+        { id: 'tree', label: 'شجرة', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><rect x="56" y="66" width="8" height="28" rx="2" fill="#8b5cf6"/><circle cx="60" cy="48" r="24" fill="#10b981"/></svg>` },
+        { id: 'boat', label: 'قارب', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><path d="M20 74c18 18 64 18 92 0L68 74z" fill="#06b6d4"/><rect x="48" y="44" width="24" height="18" rx="4" fill="#1e293b"/></svg>` }
+      ]
+    ];
+
+    /* =========================
+       الحالة والمتغيرات
+    ========================== */
+    let currentLevel = 0;
+    let pairs = [];
+    let matchedCount = 0;
+
+    const imagesArea = document.getElementById('imagesArea');
+    const shadowsArea = document.getElementById('shadowsArea');
+    const messageEl = document.getElementById('message');
+    const levelLabel = document.getElementById('levelLabel');
+
+    /* =========================
+       وظائف مساعدة
+    ========================== */
+    function sha1(str){ return str; } // مفتاح بسيط
+    function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } return a; }
+    function makeSVGDataURI(svg){ return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg); }
+    function makeSilhouette(svg){
+      let s = svg.replace(/fill=\"#[0-9a-fA-F]{3,6}\"/g,'fill="#000000"');
+      s = s.replace(/stroke=\"#[0-9a-fA-F]{3,6}\"/g,'');
+      if(!/fill=\"/.test(s)) s = s.replace(/<([a-zA-Z]+)/, '<$1 fill="#000000"');
+      return s;
+    }
+    function clearAreas(){ imagesArea.innerHTML=''; shadowsArea.innerHTML=''; }
+    function showMessage(txt, timeout=1400){ 
+      messageEl.textContent = txt; 
+      messageEl.style.display='block'; 
+      setTimeout(()=>messageEl.style.display='none', timeout); 
+    }
+
+    /* =========================
+       عرض المستوى
+    ========================== */
+    function renderLevel(){
+      clearAreas();
+      matchedCount = 0;
+      levelLabel.textContent = currentLevel + 1;
+
+      pairs = LEVELS[currentLevel].map(x => ({ ...x, key: sha1(x.id) }));
+
+      // إنشاء الصور (قابلة للسحب)
+      const left = pairs.map(p => {
+        const div = document.createElement('div');
+        div.className='card draggable'; div.draggable=false; div.dataset.key=p.key; div.title=p.label;
+        const img = document.createElement('img'); 
+        img.src = makeSVGDataURI(p.svg); 
+        img.style.width='84%'; img.style.height='84%'; img.style.pointerEvents='none'; 
+        img.alt=p.label; 
+        div.appendChild(img); 
+        return div;
+      });
+
+      // إنشاء الظلال (مكان الإسقاط)
+      const shadows = pairs.map(p => {
+        const div = document.createElement('div'); 
+        div.className='card silhouette placeholder'; 
+        div.dataset.key=p.key; div.dataset.drop='true';
+        const img = document.createElement('img'); 
+        img.src = makeSVGDataURI(makeSilhouette(p.svg)); 
+        img.style.width='84%'; img.style.height='84%'; 
+        img.style.opacity='0.95'; img.alt=p.label + ' ظل'; 
+        div.appendChild(img); 
+        return div;
+      });
+
+      shuffle(shadows);
+      left.forEach(el=>imagesArea.appendChild(el));
+      shadows.forEach(el=>shadowsArea.appendChild(el));
+
+      imagesArea.querySelectorAll('.draggable').forEach(makePointerDraggable);
+    }
+
+    /* =========================
+       السحب والإسقاط
+    ========================== */
+    function makePointerDraggable(el){
+      el.style.touchAction = 'none';
+      let startX, startY, dragging=false, clone=null;
+
+      function onPointerDown(e){
+        e.preventDefault(); el.setPointerCapture(e.pointerId);
+        startX = e.clientX; startY = e.clientY; dragging=true;
+        clone = el.cloneNode(true); 
+        clone.style.position='fixed'; clone.style.left=(startX-55)+'px'; clone.style.top=(startY-55)+'px'; 
+        clone.style.zIndex=9999; clone.style.pointerEvents='none'; 
+        document.body.appendChild(clone);
+      }
+
+      function onPointerMove(e){ if(!dragging) return; clone.style.left=(e.clientX-55)+'px'; clone.style.top=(e.clientY-55)+'px'; }
+      
+      function onPointerUp(e){
+        if(!dragging) return; dragging=false; 
+        if(clone){ clone.remove(); clone=null; }
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        const drop = target?.closest('[data-drop]');
+        if(drop){ tryMatch(el, drop); }
+        el.releasePointerCapture(e.pointerId);
+      }
+
+      el.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+    }
+
+    /* =========================
+       التحقق من التطابق
+    ========================== */
+    function tryMatch(sourceEl, dropEl){
+      if(sourceEl.dataset.key === dropEl.dataset.key){
+        dropEl.classList.add('matched');
+        const imgSrc = sourceEl.querySelector('img').src;
+        dropEl.innerHTML=''; 
+        const img = document.createElement('img'); 
+        img.src = imgSrc; 
+        img.style.width='84%'; img.style.height='84%'; 
+        img.alt='matched'; 
+        dropEl.appendChild(img);
+        sourceEl.style.opacity='0.25'; sourceEl.style.pointerEvents='none';
+        matchedCount++;
+        showMessage('رائع! ✅');
+
+        if(matchedCount === pairs.length){
+          setTimeout(()=>{ alert('مبروك! أنهيت المستوى '+ (currentLevel+1)); }, 250);
+        }
+      } else { showMessage('حاول مرة أخرى ✖'); }
+    }
+
+    /* =========================
+       أزرار التحكم
+    ========================== */
+    document.getElementById('restartBtn').addEventListener('click', ()=>{ renderLevel(); });
+    document.getElementById('nextBtn').addEventListener('click', ()=>{ 
+      currentLevel = (currentLevel+1) % LEVELS.length; 
+      renderLevel(); 
+    });
+
+    /* =========================
+       بدء اللعبة
+    ========================== */
+    renderLevel();
+  </script>
+</body>
+</html>
